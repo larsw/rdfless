@@ -20,9 +20,16 @@ anyhow = "1.0.102"
 serde = { version = "1.0", features = ["derive"] }
 toml = "1.1.2"
 dirs = "7.0.0"
-minus = { version = "6.0.0", features = ["search", "static_output"] }
 terminal_size = "0.4.4"
 termbg = "0.6.2"
+
+[target.'cfg(not(windows))'.dependencies]
+minus = { version = "6.0.0", features = ["search", "static_output"] }
+
+# minus 6.0.0 does not compile on Windows with the "search" feature (it matches on
+# rustyline's Unix-only ReadlineError::Errno). Drop this once upstream is fixed.
+[target.'cfg(windows)'.dependencies]
+minus = { version = "5.9.0", features = ["search", "static_output"] }
 
 [dev-dependencies]
 rstest = "0.29.1"
