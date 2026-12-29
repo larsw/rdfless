@@ -36,6 +36,7 @@ jobs:
     outputs:
       build_binaries: ${{ steps.compute_outputs.outputs.build_binaries }}
       version: ${{ steps.determine_version.outputs.version }}
+      ref: ${{ steps.release_ref.outputs.sha }}
       publish_crate: ${{ steps.check_crate.outputs.publish_crate }}
     steps:
       - uses: actions/checkout@v4
@@ -248,6 +249,12 @@ jobs:
           git commit -m "chore: update doap:revision and Dockerfile version to $NEW_VERSION [skip ci]"
           git push origin main
 
+      # The version bump above is a new commit, so the build jobs must not use the
+      # commit that triggered this workflow.
+      - name: Record commit to build release artifacts from
+        id: release_ref
+        run: echo "sha=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
+
       - name: Publish to crates.io
         if: steps.check_crate.outputs.publish_crate == 'true'
         run: |
@@ -306,6 +313,8 @@ jobs:
         ubuntu: ['24.04', '22.04', '20.04']
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.publish.outputs.ref }}
       - name: Build .deb in Ubuntu ${{ matrix.ubuntu }}
         run: |
           set -eux
@@ -342,13 +351,23 @@ jobs:
             binary-name: rdfless.exe
             dist-name: rdfless-windows-x86_64.exe
             platform: windows
+            arch: x86_64
           - os: macos-latest
             target: x86_64-apple-darwin
             binary-name: rdfless
             dist-name: rdfless-macos-x86_64
             platform: macos
+            arch: x86_64
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            binary-name: rdfless
+            dist-name: rdfless-macos-arm64
+            platform: macos
+            arch: arm64
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.publish.outputs.ref }}
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Install Just
@@ -377,9 +396,15 @@ jobs:
         run: |
           if [[ "${{ matrix.target }}" == "x86_64-pc-windows-gnu" ]]; then
             just dist-windows
-          elif [[ "${{ matrix.target }}" == "x86_64-apple-darwin" ]]; then
-            just build
-            cp target/release/rdfless target/release/rdfless-macos-x86_64
+          elif [[ "${{ matrix.platform }}" == "macos" ]]; then
+            cargo build --release --target ${{ matrix.target }}
+            BINARY="target/${{ matrix.target }}/release/${{ matrix.binary-name }}"
+            ARCH=$(lipo -archs "$BINARY")
+            if [ "$ARCH" != "${{ matrix.arch }}" ]; then
+              echo "Expected a ${{ matrix.arch }} binary, got $ARCH"; exit 1
+            fi
+            mkdir -p target/release
+            cp "$BINARY" "target/release/${{ matrix.dist-name }}"
           fi
 
       - name: Set artifact name
@@ -390,7 +415,7 @@ jobs:
           if [ "$PLATFORM" = "windows" ]; then
             echo "artifact_name=rdfless-${VERSION}-windows-x86_64.exe" >> $GITHUB_OUTPUT
           else
-            echo "artifact_name=rdfless-${VERSION}-${PLATFORM}-x86_64" >> $GITHUB_OUTPUT
+            echo "artifact_name=rdfless-${VERSION}-${PLATFORM}-${{ matrix.arch }}" >> $GITHUB_OUTPUT
           fi
 
       - name: Upload binary artifact
@@ -419,6 +444,8 @@ jobs:
       version: ${{ needs.publish.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.publish.outputs.ref }}
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Install Just
@@ -436,6 +463,14 @@ jobs:
 
       - name: Build Linux binary (static musl)
         run: just dist-linux-static
+
+      - name: Check that the binary reports the release version
+        run: |
+          EXPECTED="rdfless ${{ needs.publish.outputs.version }}"
+          ACTUAL=$(./target/release/rdfless-linux-x86_64 --version)
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "Expected '$EXPECTED', got '$ACTUAL'"; exit 1
+          fi
       
       - name: Download cross-platform artifacts
         uses: actions/download-artifact@v4
@@ -453,8 +488,9 @@ jobs:
           # Copy and rename Windows binary
           cp "./artifacts/rdfless-${VERSION}-windows-x86_64.exe/rdfless-windows-x86_64.exe" "./release-artifacts/rdfless-${VERSION}-windows-x86_64.exe"
           
-          # Copy and rename macOS binary
+          # Copy and rename macOS binaries (Intel and Apple Silicon)
           cp "./artifacts/rdfless-${VERSION}-macos-x86_64/rdfless-macos-x86_64" "./release-artifacts/rdfless-${VERSION}-macos-x86_64"
+          cp "./artifacts/rdfless-${VERSION}-macos-arm64/rdfless-macos-arm64" "./release-artifacts/rdfless-${VERSION}-macos-arm64"
           
           # Copy Debian packages for Ubuntu 24.04, 22.04 and 20.04
           cp "./artifacts/rdfless_${VERSION}_amd64-ubuntu-24.04.deb/rdfless_${VERSION}_amd64-ubuntu-24.04.deb" "./release-artifacts/rdfless_${VERSION}_amd64-ubuntu-24.04.deb"
@@ -494,6 +530,7 @@ jobs:
             ./release-artifacts/rdfless-${{ needs.publish.outputs.version }}-linux-x86_64
             ./release-artifacts/rdfless-${{ needs.publish.outputs.version }}-windows-x86_64.exe
             ./release-artifacts/rdfless-${{ needs.publish.outputs.version }}-macos-x86_64
+            ./release-artifacts/rdfless-${{ needs.publish.outputs.version }}-macos-arm64
             ./release-artifacts/rdfless_${{ needs.publish.outputs.version }}_amd64-ubuntu-24.04.deb
             ./release-artifacts/rdfless_${{ needs.publish.outputs.version }}_amd64-ubuntu-22.04.deb
             ./release-artifacts/rdfless_${{ needs.publish.outputs.version }}_amd64-ubuntu-20.04.deb
