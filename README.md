@@ -74,7 +74,8 @@ Download the latest release for your platform from the [GitHub Releases](https:/
 
 - **Linux**: `rdfless-VERSION-linux-x86_64`
 - **Windows**: `rdfless-VERSION-windows-x86_64.exe`  
-- **macOS**: `rdfless-VERSION-macos-x86_64`
+- **macOS (Apple Silicon)**: `rdfless-VERSION-macos-arm64`
+- **macOS (Intel)**: `rdfless-VERSION-macos-x86_64`
 - **Debian/Ubuntu**: `rdfless_VERSION_amd64.deb`
 
 #### Verifying Release Integrity
