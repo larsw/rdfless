@@ -343,7 +343,7 @@ fn main() -> Result<()> {
                     let output_str = String::from_utf8(output)?;
 
                     let pager = minus::Pager::new();
-                    pager.set_text(output_str)?;
+                    pager.set_data_source(minus::source::InMemorySource::from(output_str))?;
                     minus::page_all(pager)?;
                 } else {
                     // Direct output to stdout
