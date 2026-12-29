@@ -343,6 +343,10 @@ fn main() -> Result<()> {
                     let output_str = String::from_utf8(output)?;
 
                     let pager = minus::Pager::new();
+                    #[cfg(not(windows))]
+                    pager.set_data_source(minus::source::InMemorySource::from(output_str))?;
+                    // Windows stays on minus 5.x, see Cargo.toml
+                    #[cfg(windows)]
                     pager.set_text(output_str)?;
                     minus::page_all(pager)?;
                 } else {

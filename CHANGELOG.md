@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - _None_
 
+### Changed
+- Update `minus` to 6.0.0 and pass pager text through its new `InMemorySource` data source (Windows stays on 5.9 because 6.0.0 does not compile there)
+
 ### Fixed
 - Replace `dtolnay/rust-toolchain@stable` with `actions-rust-lang/setup-rust-toolchain@v1` in CI workflow to resolve intermittent 401 Unauthorized failures on macOS runners
 
